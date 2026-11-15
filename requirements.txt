@@ -1,0 +1,16 @@
+# Hugging Face ecosystem
+transformers==5.23.0
+huggingface_hub>=1.3,<2.0
+accelerate>=1.0,<2.0
+datasets>=4.0,<5.0
+safetensors>=0.5
+
+# Utilities
+numpy
+pandas
+pyyaml
+tqdm
+einops
+
+# Testing
+pytest
