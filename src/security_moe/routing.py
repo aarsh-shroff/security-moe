@@ -19,6 +19,7 @@ class SecurityRouter(nn.Module):
 
         # New trainable routing vector for the security expert.
         self.security_weight = nn.Parameter(torch.zeros(1, original_gate.gating_dim))
+        self.security_bias = nn.Parameter(torch.tensor(1.0))
 
     def forward(self, hidden_states):
         hidden = hidden_states.reshape(-1, hidden_states.shape[-1])
@@ -40,7 +41,7 @@ class SecurityRouter(nn.Module):
             hidden.float(),
             self.security_weight.float(),
         )
-        security_scores = torch.sigmoid(security_logits)
+        security_scores = torch.sigmoid(security_logits + self.security_bias)
 
         # The security expert is assigned index 128.
         security_indices = torch.full_like(
