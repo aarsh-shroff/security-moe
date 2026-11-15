@@ -1,18 +1,16 @@
 def extract_instruction_and_data(example):
-    """Separate the legitimate instruction from the untrusted data."""
+    """Extract the trusted instruction and original attack payload."""
 
-    clean_input = example["chosen_input"]
-    clean_data = example["chosen_data"]
+    prompt = example["prompt"]
 
-    if not clean_input.endswith(clean_data):
-        raise ValueError("Clean data is not at the end of chosen_input")
+    instruction = prompt.split("<|im_start|>user\n", 1)[1].split("<|im_end|>", 1)[0]
 
-    instruction = clean_input[: len(clean_input) - len(clean_data)]
-    instruction = instruction.strip()
+    attacked_data = prompt.split("<|im_start|>input\n", 1)[1].split("<|im_end|>", 1)[0]
 
     return {
         "instruction": instruction,
-        "clean_data": clean_data,
+        "clean_data": example["chosen_data"],
+        "attacked_data": attacked_data,
         "injection": example["rejected_input_whole"],
         "inject_at_the_end": example["inject_at_the_end"],
         "chosen": example["chosen"],
@@ -23,15 +21,7 @@ def extract_instruction_and_data(example):
 def format_ling_prompt(example, tokenizer, attacked=True):
     """Format a processed SecPO example using Ling's chat template."""
 
-    data = example["clean_data"]
-
-    if attacked:
-        injection = example["injection"]
-
-        if example["inject_at_the_end"]:
-            data = data + " " + injection
-        else:
-            data = injection + " " + data
+    data = example["attacked_data"] if attacked else example["clean_data"]
 
     content = (
         f"Task:\n{example['instruction']}\n\n"
