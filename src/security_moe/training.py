@@ -200,3 +200,64 @@ def train_one_step(
     optimizer.step()
 
     return loss.item()
+
+
+def train(
+    model,
+    tokenizer,
+    examples,
+    optimizer,
+    checkpoint_dir,
+    epochs=1,
+    beta=0.1,
+    checkpoint_every=100,
+    start_step=0,
+):
+    """Train security experts using SecPO with checkpointing."""
+
+    from pathlib import Path
+
+    checkpoint_dir = Path(checkpoint_dir)
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+
+    total_steps = len(examples) * epochs
+
+    if not 0 <= start_step <= total_steps:
+        raise ValueError("Invalid start_step")
+
+    print(f"Training examples: {len(examples)}")
+    print(f"Epochs: {epochs}")
+    print(f"Total steps: {total_steps}")
+    print(f"Resuming from step: {start_step}")
+
+    for step in range(start_step, total_steps):
+        example = examples[step % len(examples)]
+
+        loss = train_one_step(
+            model=model,
+            tokenizer=tokenizer,
+            example=example,
+            optimizer=optimizer,
+            beta=beta,
+        )
+
+        completed_step = step + 1
+
+        print(
+            f"Step {completed_step}/{total_steps} | "
+            f"Example {example['index']} | "
+            f"SecPO loss: {loss:.4f}",
+            flush=True,
+        )
+
+        if completed_step % checkpoint_every == 0 or completed_step == total_steps:
+            checkpoint_path = checkpoint_dir / f"checkpoint_step_{completed_step}.pt"
+
+            save_checkpoint(
+                model=model,
+                optimizer=optimizer,
+                step=completed_step,
+                checkpoint_path=checkpoint_path,
+            )
+
+    print("Training complete!")
