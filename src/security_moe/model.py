@@ -43,6 +43,9 @@ def load_ling():
 def add_security_experts(model):
     """Add one trainable security expert to every Ling MoE layer."""
 
+    if any(isinstance(layer.mlp, SecurityMoeBlock) for layer in model.model.layers):
+        raise ValueError("Security experts already installed")
+
     # Freeze the original model
     for param in model.parameters():
         param.requires_grad_(False)
@@ -55,10 +58,6 @@ def add_security_experts(model):
         # Skip the first dense layer
         if not hasattr(original_block, "experts"):
             continue
-
-        # Prevent accidentally wrapping an already modified block
-        if isinstance(original_block, SecurityMoeBlock):
-            raise ValueError("Security experts already installed")
 
         # Copy the architecture and pretrained weights of expert 0
         security_expert = copy.deepcopy(original_block.experts[0])
@@ -73,17 +72,8 @@ def add_security_experts(model):
             security_expert=security_expert,
         )
 
-        # Move only the new routing parameters to the correct device
-        device = original_block.gate.weight.device
-        security_block.router.security_weight.data = (
-            security_block.router.security_weight.data.to(device)
-        )
-        security_block.router.security_bias.data = (
-            security_block.router.security_bias.data.to(device)
-        )
-
         # Replace the original MoE block
-        layer.mlp = security_block
+        layer.mlp = security_block.train(original_block.training)
 
         num_added += 1
 

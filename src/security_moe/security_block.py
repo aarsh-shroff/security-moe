@@ -24,38 +24,35 @@ class SecurityMoeBlock(nn.Module):
     def forward(self, hidden_states):
         batch_size, seq_len, hidden_size = hidden_states.shape
 
-        indices, weights = self.router(hidden_states)
-
+        indices, weights, logits = self.router(hidden_states, return_logits=True)
         flat_hidden = hidden_states.reshape(-1, hidden_size)
-        flat_indices = indices.reshape(-1)
-        flat_weights = weights.reshape(-1)
 
-        # Accumulate outputs from selected experts.
-        output = torch.zeros_like(flat_hidden)
-
-        for expert_id in flat_indices.unique().tolist():
-            token_ids, slot_ids = (indices == expert_id).nonzero(as_tuple=True)
-
+        # Batch tokens by expert, then restore routing-slot order for Ling's sum.
+        flat_indices = indices.flatten()
+        order = flat_indices.argsort()
+        counts = flat_indices.bincount(minlength=self.security_index + 1).tolist()
+        token_batches = (order // self.router.top_k).split(counts)
+        outputs = []
+        for expert_id, token_ids in enumerate(token_batches):
+            if token_ids.numel() == 0:
+                continue
             if expert_id == self.security_index:
                 expert = self.security_expert
             else:
                 expert = self.original_block.experts[expert_id]
+            outputs.append(expert(flat_hidden[token_ids]).to(flat_hidden))
 
-            expert_output = expert(flat_hidden[token_ids])
-
-            selected_weights = weights[token_ids, slot_ids].unsqueeze(-1)
-
-            weighted_output = (expert_output * selected_weights).to(output.dtype)
-
-            output = output.index_add(
-                0,
-                token_ids,
-                weighted_output,
-            )
-
-        output = output.reshape(batch_size, seq_len, hidden_size)
+        slots = flat_hidden.new_empty((flat_indices.numel(), hidden_size))
+        if outputs:
+            slots[order] = torch.cat(outputs)
+        slots = slots.reshape(*indices.shape, hidden_size)
+        output = (slots.float() * weights.unsqueeze(-1)).sum(dim=1)
+        output = output.to(hidden_states.dtype).reshape_as(hidden_states)
 
         if self.original_block.config.num_shared_experts is not None:
             output = output + self.original_block.shared_experts(hidden_states)
 
-        return output, (None, indices.reshape(batch_size, seq_len, -1))
+        return output, (
+            logits.reshape(batch_size, seq_len, self.security_index + 1),
+            indices.reshape(batch_size, seq_len, self.router.top_k),
+        )

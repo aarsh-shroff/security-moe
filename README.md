@@ -30,7 +30,6 @@ Investigate whether adding a trainable security expert to a frozen pretrained Mo
 
 - `notebooks/`: Colab experiments
 - `src/security_moe/`: model, routing, data, and training code
-- `configs/`: experiment configurations
 - `tests/`: implementation tests
 - `results/`: experiment summaries
 
