@@ -45,10 +45,12 @@ class SecurityMoeBlock(nn.Module):
 
             selected_weights = weights[token_ids, slot_ids].unsqueeze(-1)
 
-            output.index_add_(
+            weighted_output = (expert_output * selected_weights).to(output.dtype)
+
+            output = output.index_add(
                 0,
                 token_ids,
-                expert_output * selected_weights,
+                weighted_output,
             )
 
         output = output.reshape(batch_size, seq_len, hidden_size)
