@@ -261,3 +261,60 @@ def train(
             )
 
     print("Training complete!")
+
+
+def compute_reference_logprobs(model, tokenizer, examples):
+    """Compute reference log probabilities for all examples."""
+
+    from .data import tokenize_preference
+    from .security_block import SecurityMoeBlock
+
+    reference_scores = {}
+    replacements = []
+    was_training = model.training
+
+    try:
+        model.eval()
+
+        # Temporarily restore the original Ling MoE blocks.
+        for layer in model.model.layers:
+            if isinstance(layer.mlp, SecurityMoeBlock):
+                block = layer.mlp
+                replacements.append((layer, block))
+                layer.mlp = block.original_block
+
+        with torch.no_grad():
+            for i, example in enumerate(examples):
+                scores = {}
+
+                for response_type in ("chosen", "rejected"):
+                    batch = tokenize_preference(
+                        example,
+                        example[response_type],
+                        tokenizer,
+                        attacked=False,
+                    )
+
+                    batch = {
+                        key: value.to(model.device) for key, value in batch.items()
+                    }
+
+                    logp = response_logprob(model, **batch)
+
+                    scores[response_type] = logp.item()
+
+                reference_scores[example["index"]] = scores
+
+                print(
+                    f"Reference scores: {i + 1}/{len(examples)}",
+                    flush=True,
+                )
+
+    finally:
+        # Restore all security-augmented blocks.
+        for layer, block in replacements:
+            layer.mlp = block
+
+        model.train(was_training)
+
+    return reference_scores
