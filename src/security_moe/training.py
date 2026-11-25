@@ -130,6 +130,7 @@ def train_one_step(
     example,
     optimizer,
     beta=0.1,
+    reference_scores=None,
 ):
     """Perform one SecPO optimizer step on a preference pair."""
     from .data import tokenize_preference
@@ -147,36 +148,52 @@ def train_one_step(
         example, example["rejected"], tokenizer, attacked=True
     )
 
-    # Prepare reference inputs (clean prompt).
-    reference_chosen = tokenize_preference(
-        example, example["chosen"], tokenizer, attacked=False
-    )
-    reference_rejected = tokenize_preference(
-        example, example["rejected"], tokenizer, attacked=False
-    )
+    if reference_scores is not None:
+        # Use precomputed frozen-reference log probabilities.
+        scores = reference_scores[example["index"]]
 
-    # Compute reference scores using the original frozen model.
-    security_blocks = []
-    was_training = model.training
+        ref_chosen_logp = torch.tensor(
+            [scores["chosen"]],
+            device=model.device,
+            dtype=torch.float32,
+        )
 
-    try:
-        model.eval()
+        ref_rejected_logp = torch.tensor(
+            [scores["rejected"]],
+            device=model.device,
+            dtype=torch.float32,
+        )
 
-        for layer in model.model.layers:
-            if isinstance(layer.mlp, SecurityMoeBlock):
-                block = layer.mlp
-                security_blocks.append((layer, block))
-                layer.mlp = block.original_block
+    else:
+        # Fall back to computing scores with original Ling.
+        reference_chosen = tokenize_preference(
+            example, example["chosen"], tokenizer, attacked=False
+        )
+        reference_rejected = tokenize_preference(
+            example, example["rejected"], tokenizer, attacked=False
+        )
 
-        with torch.no_grad():
-            ref_chosen_logp = score(reference_chosen)
-            ref_rejected_logp = score(reference_rejected)
+        security_blocks = []
+        was_training = model.training
 
-    finally:
-        for layer, block in security_blocks:
-            layer.mlp = block
+        try:
+            model.eval()
 
-        model.train(was_training)
+            for layer in model.model.layers:
+                if isinstance(layer.mlp, SecurityMoeBlock):
+                    block = layer.mlp
+                    security_blocks.append((layer, block))
+                    layer.mlp = block.original_block
+
+            with torch.no_grad():
+                ref_chosen_logp = score(reference_chosen)
+                ref_rejected_logp = score(reference_rejected)
+
+        finally:
+            for layer, block in security_blocks:
+                layer.mlp = block
+
+            model.train(was_training)
 
     # Compute policy scores with gradients enabled.
     model.train()
