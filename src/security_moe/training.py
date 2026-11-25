@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import torch
 import torch.nn.functional as F
 
@@ -60,3 +62,28 @@ def secpo_loss(
     logits = beta * (policy_logratio - reference_logratio)
 
     return -F.logsigmoid(logits).mean()
+
+
+def save_checkpoint(model, optimizer, step, checkpoint_path):
+    """Save trainable parameters and optimizer state."""
+
+    checkpoint_path = Path(checkpoint_path)
+    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Save only the security experts and routers,
+    # not the ~7.9B frozen pretrained parameters.
+    trainable_state = {
+        name: param.detach().cpu().clone()
+        for name, param in model.named_parameters()
+        if param.requires_grad
+    }
+
+    checkpoint = {
+        "step": step,
+        "model": trainable_state,
+        "optimizer": optimizer.state_dict(),
+    }
+
+    torch.save(checkpoint, checkpoint_path)
+
+    print(f"Checkpoint saved at step {step}: {checkpoint_path}")
