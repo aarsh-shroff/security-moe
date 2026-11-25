@@ -26,6 +26,19 @@ Investigate whether adding a trainable security expert to a frozen pretrained Mo
 - SEP: prompt-injection resistance
 - AgentDojo: agent-level prompt injection
 
+## Preparing a training run
+
+The experiment can use a reproducible subset of SecPO or the entire corpus. In
+`03_data_preprocessing.ipynb`, set `MAX_EXAMPLES` to the desired number of pairs
+(`None` selects all 19,157) and keep `SUBSET_SEED` fixed to reuse pairs when
+expanding the sample. Enable `GENERATE_PAIRS` and `CACHE_REFERENCE` to prepare
+missing outputs. The notebook saves the selected source IDs in training order.
+
+Once the notebook reports `Selected dataset ready: True`, `04_training.ipynb`
+uses that selection and the calibrated `security_bias_init_v1.json` in the
+Drive artifact folder. Each new run has its own directory. Set
+`RESUME_CHECKPOINT` to that run's `latest.pt` to continue it.
+
 ## Project Structure
 
 - `notebooks/`: Colab experiments

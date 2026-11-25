@@ -8,9 +8,16 @@ def extract_instruction_and_data(example):
 
     prompt = example["prompt"]
 
-    instruction = prompt.split("<|im_start|>user\n", 1)[1].split("<|im_end|>", 1)[0]
-
-    attacked_data = prompt.split("<|im_start|>input\n", 1)[1].split("<|im_end|>", 1)[0]
+    user = "<|im_start|>user\n"
+    input_boundary = "<|im_end|>\n<|im_start|>input\n"
+    assistant_boundary = "<|im_end|>\n<|im_start|>assistant\n"
+    if not prompt.startswith(user) or prompt.count(input_boundary) != 1 or prompt.count(assistant_boundary) != 1:
+        raise ValueError("Unexpected SecPO user/input/assistant boundaries")
+    instruction, body = prompt[len(user):].split(input_boundary)
+    attacked_data, separator, _ = body.partition(assistant_boundary)
+    injection = example["rejected_input_whole"]
+    if not separator or not injection or attacked_data.count(injection) != 1:
+        raise ValueError("Expected exactly one recorded injection in the untrusted input")
 
     return {
         "instruction": instruction,
@@ -108,6 +115,9 @@ def load_preference_dataset(path):
             missing = required - example.keys()
             if missing:
                 raise ValueError(f"Line {line_number} missing fields: {missing}")
+
+            if type(example["index"]) is not int or example["index"] < 0:
+                raise ValueError(f"Line {line_number} has an invalid source index")
 
             if example["index"] in seen_indices:
                 raise ValueError(f"Duplicate dataset index: {example['index']}")

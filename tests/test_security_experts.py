@@ -94,6 +94,21 @@ class SecurityExpertTests(unittest.TestCase):
         self.assertTrue(all(p.grad is None for p in model.parameters() if not p.requires_grad))
         self.assertTrue(torch.isfinite(hidden.grad).all() and hidden.grad.any())
 
+    def test_calibration_and_fp32_expert_updates(self):
+        model = make_model().to(torch.bfloat16)
+        with self.assertRaises(ValueError):
+            add_security_experts(model, initial_biases=[])
+        self.assertTrue(all(p.requires_grad for p in model.parameters()))
+        add_security_experts(model, initial_biases=[-3.25])
+        block = model.model.layers[1].mlp
+        self.assertEqual(block.router.security_bias.item(), -3.25)
+        p = next(block.security_expert.parameters())
+        self.assertEqual(p.dtype, torch.float32)
+        before = p.detach().clone()
+        p.grad = torch.ones_like(p)
+        torch.optim.AdamW([p], lr=1e-5).step()
+        self.assertTrue((p != before).all())
+
     def test_bfloat16_dispatch_and_shared_expert(self):
         torch.manual_seed(5)
         model = make_model().to(torch.bfloat16)
@@ -107,7 +122,8 @@ class SecurityExpertTests(unittest.TestCase):
             experts = [*block.original_block.experts, block.security_expert]
             expected = []
             for token, winners, picked in zip(hidden[0], ids, weights):
-                slots = torch.stack([experts[i](token) for i in winners.tolist()])
+                slots = torch.stack([experts[i](token.to(experts[i].weight.dtype)).to(token.dtype)
+                                     for i in winners.tolist()])
                 expected.append((slots.float() * picked[:, None]).sum(0))
             routed = torch.stack(expected).to(hidden.dtype).unsqueeze(0)
             expected_output = routed + block.original_block.shared_experts(hidden)

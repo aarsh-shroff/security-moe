@@ -36,11 +36,13 @@ class SecurityMoeBlock(nn.Module):
         for expert_id, token_ids in enumerate(token_batches):
             if token_ids.numel() == 0:
                 continue
+            tokens = flat_hidden[token_ids]
             if expert_id == self.security_index:
                 expert = self.security_expert
+                tokens = tokens.to(next(expert.parameters()).dtype)
             else:
                 expert = self.original_block.experts[expert_id]
-            outputs.append(expert(flat_hidden[token_ids]).to(flat_hidden))
+            outputs.append(expert(tokens).to(flat_hidden))
 
         slots = flat_hidden.new_empty((flat_indices.numel(), hidden_size))
         if outputs:

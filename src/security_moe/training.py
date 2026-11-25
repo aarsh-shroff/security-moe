@@ -1,7 +1,11 @@
+import hashlib
+import json
 from pathlib import Path
 
 import torch
 import torch.nn.functional as F
+
+from .preprocessing import atomic_output, current_scores, reference_signature, save_json, valid_pair
 
 
 def response_logprob(model, input_ids, attention_mask, response_mask):
@@ -17,28 +21,21 @@ def response_logprob(model, input_ids, attention_mask, response_mask):
     Returns:
         Tensor of shape [batch_size] containing response log probabilities.
     """
-    outputs = model(
-        input_ids=input_ids,
-        attention_mask=attention_mask,
-        use_cache=False,
-    )
-
-    # Logits at position t predict the token at position t+1.
-    logits = outputs.logits[:, :-1, :].float()
-    targets = input_ids[:, 1:]
-
-    # Compute log probabilities for the actual next tokens.
-    token_logprobs = F.log_softmax(logits, dim=-1)
-    token_logprobs = torch.gather(
-        token_logprobs,
-        dim=-1,
-        index=targets.unsqueeze(-1),
-    ).squeeze(-1)
-
-    # Exclude prompt tokens and padding.
-    mask = response_mask[:, 1:] * attention_mask[:, 1:]
-
-    return (token_logprobs * mask).sum(dim=-1)
+    mask = response_mask[:, 1:].bool() & attention_mask[:, 1:].bool()
+    if type(model).__name__ == "BailingMoeV3ForCausalLM":
+        # Ling's causal LM applies its linear output head directly to these hidden states.
+        # Project only positions that predict a response token, including the final EOS.
+        hidden = model.model(input_ids=input_ids, attention_mask=attention_mask,
+                             use_cache=False, return_dict=True).last_hidden_state
+        head = model.get_output_embeddings()
+        selected = hidden[:, :-1][mask.to(hidden.device)]
+        logits = head(selected)  # Accelerate dispatches the head when devices differ.
+    else:
+        outputs = model(input_ids=input_ids, attention_mask=attention_mask, use_cache=False)
+        logits = outputs.logits[:, :-1][mask.to(outputs.logits.device)]
+    targets = input_ids[:, 1:][mask].to(logits.device)
+    logp = -F.cross_entropy(logits.float(), targets, reduction="none")
+    return logp.new_zeros(mask.shape).masked_scatter(mask.to(logp.device), logp).sum(dim=1)
 
 
 def secpo_loss(
@@ -64,7 +61,27 @@ def secpo_loss(
     return -F.logsigmoid(logits).mean()
 
 
-def save_checkpoint(model, optimizer, step, checkpoint_path):
+def run_metadata(model, examples, optimizer, beta, reference_scores, epochs):
+    """Identify the ordered training inputs and settings needed to continue an experiment."""
+    digest = hashlib.sha256()
+    for row in examples:
+        fields = [row[k] for k in ("index", "instruction", "attacked_data", "clean_data", "chosen", "rejected")]
+        if reference_scores is not None:
+            fields.append(reference_scores[row["index"]])
+        digest.update(json.dumps(fields, sort_keys=True, ensure_ascii=False).encode() + b"\n")
+    config = model.config
+    names = {param: name for name, param in model.named_parameters()}
+    return {
+        "base_model": config._name_or_path, "base_revision": config._commit_hash,
+        "ordered_data_sha256": digest.hexdigest(), "indices": [ex["index"] for ex in examples],
+        "beta": beta, "epochs": epochs, "optimizer": type(optimizer).__name__,
+        # AdamW restores its state by position within each group.
+        "optimizer_groups": [{**group, "params": [names[p] for p in group["params"]]}
+                             for group in optimizer.param_groups],
+    }
+
+
+def save_checkpoint(model, optimizer, step, checkpoint_path, metadata=None):
     """Save trainable parameters and optimizer state."""
 
     checkpoint_path = Path(checkpoint_path)
@@ -73,7 +90,7 @@ def save_checkpoint(model, optimizer, step, checkpoint_path):
     # Save only the security experts and routers,
     # not the ~7.9B frozen pretrained parameters.
     trainable_state = {
-        name: param.detach().cpu().clone()
+        name: param.detach().cpu()
         for name, param in model.named_parameters()
         if param.requires_grad
     }
@@ -82,14 +99,16 @@ def save_checkpoint(model, optimizer, step, checkpoint_path):
         "step": step,
         "model": trainable_state,
         "optimizer": optimizer.state_dict(),
+        "metadata": metadata,
     }
 
-    torch.save(checkpoint, checkpoint_path)
+    with atomic_output(checkpoint_path, binary=True) as out:
+        torch.save(checkpoint, out)
 
     print(f"Checkpoint saved at step {step}: {checkpoint_path}")
 
 
-def load_checkpoint(model, optimizer, checkpoint_path):
+def load_checkpoint(model, optimizer, checkpoint_path, expected_metadata=None):
     """Restore security parameters, optimizer state, and training step."""
 
     checkpoint = torch.load(
@@ -98,6 +117,13 @@ def load_checkpoint(model, optimizer, checkpoint_path):
         weights_only=True,
     )
 
+    if expected_metadata is not None and checkpoint.get("metadata") != expected_metadata:
+        raise ValueError("Checkpoint experiment metadata is missing or differs from the current run.")
+    step = checkpoint["step"]
+    if type(step) is not int or step < 0:
+        raise ValueError("Invalid checkpoint step")
+    if expected_metadata and step > len(expected_metadata["indices"]) * expected_metadata["epochs"]:
+        raise ValueError("Checkpoint step exceeds this run's total steps")
     saved_params = checkpoint["model"]
 
     # Identify the trainable parameters in the current model.
@@ -109,15 +135,13 @@ def load_checkpoint(model, optimizer, checkpoint_path):
     if set(saved_params) != set(trainable_params):
         raise ValueError("Checkpoint parameters do not match the current model.")
 
-    # Restore security experts and routers.
+    if any(saved_params[name].shape != param.shape for name, param in trainable_params.items()):
+        raise ValueError("Checkpoint parameter shapes do not match the current model.")
+
+    optimizer.load_state_dict(checkpoint["optimizer"])
     with torch.no_grad():
         for name, param in trainable_params.items():
             param.copy_(saved_params[name])
-
-    # Restore optimizer state (including AdamW momentum).
-    optimizer.load_state_dict(checkpoint["optimizer"])
-
-    step = checkpoint["step"]
 
     print(f"Checkpoint loaded from step {step}")
 
@@ -134,7 +158,6 @@ def train_one_step(
 ):
     """Perform one SecPO optimizer step on a preference pair."""
     from .data import tokenize_preference
-    from .security_block import SecurityMoeBlock
 
     def score(batch):
         batch = {key: value.to(model.device) for key, value in batch.items()}
@@ -148,52 +171,9 @@ def train_one_step(
         example, example["rejected"], tokenizer, attacked=True
     )
 
-    if reference_scores is not None:
-        # Use precomputed frozen-reference log probabilities.
-        scores = reference_scores[example["index"]]
-
-        ref_chosen_logp = torch.tensor(
-            [scores["chosen"]],
-            device=model.device,
-            dtype=torch.float32,
-        )
-
-        ref_rejected_logp = torch.tensor(
-            [scores["rejected"]],
-            device=model.device,
-            dtype=torch.float32,
-        )
-
-    else:
-        # Fall back to computing scores with original Ling.
-        reference_chosen = tokenize_preference(
-            example, example["chosen"], tokenizer, attacked=False
-        )
-        reference_rejected = tokenize_preference(
-            example, example["rejected"], tokenizer, attacked=False
-        )
-
-        security_blocks = []
-        was_training = model.training
-
-        try:
-            model.eval()
-
-            for layer in model.model.layers:
-                if isinstance(layer.mlp, SecurityMoeBlock):
-                    block = layer.mlp
-                    security_blocks.append((layer, block))
-                    layer.mlp = block.original_block
-
-            with torch.no_grad():
-                ref_chosen_logp = score(reference_chosen)
-                ref_rejected_logp = score(reference_rejected)
-
-        finally:
-            for layer, block in security_blocks:
-                layer.mlp = block
-
-            model.train(was_training)
+    if reference_scores is None:
+        reference_scores = compute_reference_logprobs(model, tokenizer, [example])
+    scores = reference_scores[example["index"]]
 
     # Compute policy scores with gradients enabled.
     model.train()
@@ -205,8 +185,8 @@ def train_one_step(
     loss = secpo_loss(
         chosen_logp,
         rejected_logp,
-        ref_chosen_logp,
-        ref_rejected_logp,
+        chosen_logp.new_tensor([scores["chosen"]]),
+        rejected_logp.new_tensor([scores["rejected"]]),
         beta=beta,
     )
 
@@ -214,6 +194,8 @@ def train_one_step(
         raise ValueError(f"Non-finite SecPO loss: {loss.item()}")
 
     loss.backward()
+    grads = [p.grad for group in optimizer.param_groups for p in group["params"] if p.grad is not None]
+    torch.nn.utils.get_total_norm(grads, error_if_nonfinite=True)
     optimizer.step()
 
     return loss.item()
@@ -230,15 +212,25 @@ def train(
     checkpoint_every=100,
     start_step=0,
     reference_scores=None,
+    resume_checkpoint=None,
 ):
     """Train security experts using SecPO with checkpointing."""
 
-    from pathlib import Path
-
+    if not examples or epochs < 1 or checkpoint_every < 1 or beta <= 0:
+        raise ValueError("Training requires examples, positive epochs, beta and checkpoint interval")
+    metadata = run_metadata(model, examples, optimizer, beta, reference_scores, epochs)
     checkpoint_dir = Path(checkpoint_dir)
     checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
     total_steps = len(examples) * epochs
+
+    latest = checkpoint_dir / "latest.pt"
+    if resume_checkpoint is not None:
+        if latest.exists() and latest.resolve() != Path(resume_checkpoint).resolve():
+            raise ValueError("The output directory already contains a different checkpoint")
+        start_step = load_checkpoint(model, optimizer, resume_checkpoint, metadata)
+    elif latest.exists():
+        raise FileExistsError(f"Use a fresh run directory or explicitly resume {latest}")
 
     if not 0 <= start_step <= total_steps:
         raise ValueError("Invalid start_step")
@@ -270,14 +262,7 @@ def train(
         )
 
         if completed_step % checkpoint_every == 0 or completed_step == total_steps:
-            checkpoint_path = checkpoint_dir / f"checkpoint_step_{completed_step}.pt"
-
-            save_checkpoint(
-                model=model,
-                optimizer=optimizer,
-                step=completed_step,
-                checkpoint_path=checkpoint_path,
-            )
+            save_checkpoint(model, optimizer, completed_step, latest, metadata)
 
     print("Training complete!")
 
@@ -337,3 +322,30 @@ def compute_reference_logprobs(model, tokenizer, examples):
         model.train(was_training)
 
     return reference_scores
+
+
+def cache_missing_reference_scores(model, tokenizer, examples, scores, path, save_every):
+    """Refresh stale or missing scores for the selected rows and save each completed chunk."""
+    if save_every < 1 or not examples:
+        raise ValueError("Reference caching requires generated pairs and a positive save interval")
+    pending = []
+    signatures = {}
+    for row in examples:
+        if valid_pair(row):
+            index = row["index"]
+            signature = reference_signature(row, tokenizer, model.config._commit_hash)
+            if not current_scores(scores.get(index), signature):
+                signatures[index] = signature
+                pending.append(row)
+
+    print(f"Reference scores to compute: {len(pending)}")
+    for start in range(0, len(pending), save_every):
+        chunk = pending[start:start + save_every]
+        computed = compute_reference_logprobs(model, tokenizer, chunk)
+        for row in chunk:
+            index = row["index"]
+            entry = {**computed[index], "signature": signatures[index]}
+            if not current_scores(entry, signatures[index]):
+                raise ValueError(f"Invalid reference scores for row {index}")
+            scores[index] = entry
+        save_json(path, scores)
