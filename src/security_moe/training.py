@@ -37,3 +37,26 @@ def response_logprob(model, input_ids, attention_mask, response_mask):
     mask = response_mask[:, 1:] * attention_mask[:, 1:]
 
     return (token_logprobs * mask).sum(dim=-1)
+
+
+def secpo_loss(
+    policy_chosen_logp,
+    policy_rejected_logp,
+    reference_chosen_logp,
+    reference_rejected_logp,
+    beta=0.1,
+):
+    """
+    Compute the SecPO preference loss.
+
+    Policy log probabilities are computed on attacked prompts.
+    Reference log probabilities are computed on clean prompts.
+    """
+
+    policy_logratio = policy_chosen_logp - policy_rejected_logp
+
+    reference_logratio = reference_chosen_logp - reference_rejected_logp
+
+    logits = beta * (policy_logratio - reference_logratio)
+
+    return -F.logsigmoid(logits).mean()
