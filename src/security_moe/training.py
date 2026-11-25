@@ -229,6 +229,7 @@ def train(
     beta=0.1,
     checkpoint_every=100,
     start_step=0,
+    reference_scores=None,
 ):
     """Train security experts using SecPO with checkpointing."""
 
@@ -256,6 +257,7 @@ def train(
             example=example,
             optimizer=optimizer,
             beta=beta,
+            reference_scores=reference_scores,
         )
 
         completed_step = step + 1
