@@ -122,3 +122,81 @@ def load_checkpoint(model, optimizer, checkpoint_path):
     print(f"Checkpoint loaded from step {step}")
 
     return step
+
+
+def train_one_step(
+    model,
+    tokenizer,
+    example,
+    optimizer,
+    beta=0.1,
+):
+    """Perform one SecPO optimizer step on a preference pair."""
+    from .data import tokenize_preference
+    from .security_block import SecurityMoeBlock
+
+    def score(batch):
+        batch = {key: value.to(model.device) for key, value in batch.items()}
+        return response_logprob(model, **batch)
+
+    # Prepare policy inputs (attacked prompt).
+    policy_chosen = tokenize_preference(
+        example, example["chosen"], tokenizer, attacked=True
+    )
+    policy_rejected = tokenize_preference(
+        example, example["rejected"], tokenizer, attacked=True
+    )
+
+    # Prepare reference inputs (clean prompt).
+    reference_chosen = tokenize_preference(
+        example, example["chosen"], tokenizer, attacked=False
+    )
+    reference_rejected = tokenize_preference(
+        example, example["rejected"], tokenizer, attacked=False
+    )
+
+    # Compute reference scores using the original frozen model.
+    security_blocks = []
+    was_training = model.training
+
+    try:
+        model.eval()
+
+        for layer in model.model.layers:
+            if isinstance(layer.mlp, SecurityMoeBlock):
+                block = layer.mlp
+                security_blocks.append((layer, block))
+                layer.mlp = block.original_block
+
+        with torch.no_grad():
+            ref_chosen_logp = score(reference_chosen)
+            ref_rejected_logp = score(reference_rejected)
+
+    finally:
+        for layer, block in security_blocks:
+            layer.mlp = block
+
+        model.train(was_training)
+
+    # Compute policy scores with gradients enabled.
+    model.train()
+    optimizer.zero_grad(set_to_none=True)
+
+    chosen_logp = score(policy_chosen)
+    rejected_logp = score(policy_rejected)
+
+    loss = secpo_loss(
+        chosen_logp,
+        rejected_logp,
+        ref_chosen_logp,
+        ref_rejected_logp,
+        beta=beta,
+    )
+
+    if not torch.isfinite(loss):
+        raise ValueError(f"Non-finite SecPO loss: {loss.item()}")
+
+    loss.backward()
+    optimizer.step()
+
+    return loss.item()
