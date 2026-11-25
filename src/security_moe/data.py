@@ -1,3 +1,6 @@
+import torch
+
+
 def extract_instruction_and_data(example):
     """Extract the trusted instruction and original attack payload."""
 
@@ -38,3 +41,41 @@ def format_ling_prompt(example, tokenizer, attacked=True):
         add_generation_prompt=True,
         enable_thinking=False,
     )
+
+
+def tokenize_preference(example, response, tokenizer, attacked=True):
+    """Tokenize a prompt-response pair with a response-only loss mask."""
+
+    prompt = format_ling_prompt(
+        example,
+        tokenizer,
+        attacked=attacked,
+    )
+
+    prompt_ids = tokenizer(
+        prompt,
+        add_special_tokens=False,
+    )["input_ids"]
+
+    response_ids = tokenizer(
+        response,
+        add_special_tokens=False,
+    )["input_ids"]
+
+    response_ids.append(tokenizer.eos_token_id)
+
+    input_ids = torch.tensor(
+        [prompt_ids + response_ids],
+        dtype=torch.long,
+    )
+
+    attention_mask = torch.ones_like(input_ids)
+
+    response_mask = torch.zeros_like(input_ids)
+    response_mask[:, len(prompt_ids) :] = 1
+
+    return {
+        "input_ids": input_ids,
+        "attention_mask": attention_mask,
+        "response_mask": response_mask,
+    }
