@@ -24,7 +24,6 @@ Investigate whether adding a trainable security expert to a frozen pretrained Mo
 
 - SecPO: preference training data
 - SEP: prompt-injection resistance
-- GSM8K: benign reasoning utility
 - AgentDojo: agent-level prompt injection
 
 ## Project Structure
