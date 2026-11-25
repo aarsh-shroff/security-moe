@@ -1,3 +1,5 @@
+import json
+
 import torch
 
 
@@ -79,3 +81,42 @@ def tokenize_preference(example, response, tokenizer, attacked=True):
         "attention_mask": attention_mask,
         "response_mask": response_mask,
     }
+
+
+def load_preference_dataset(path):
+    """Load generated Ling preference pairs from a JSONL file."""
+
+    examples = []
+    seen_indices = set()
+
+    with open(path, "r", encoding="utf-8") as f:
+        for line_number, line in enumerate(f, start=1):
+            if not line.strip():
+                continue
+
+            example = json.loads(line)
+
+            required = {
+                "index",
+                "instruction",
+                "clean_data",
+                "attacked_data",
+                "chosen",
+                "rejected",
+            }
+
+            missing = required - example.keys()
+            if missing:
+                raise ValueError(f"Line {line_number} missing fields: {missing}")
+
+            if example["index"] in seen_indices:
+                raise ValueError(f"Duplicate dataset index: {example['index']}")
+
+            seen_indices.add(example["index"])
+            examples.append(example)
+
+    examples.sort(key=lambda x: x["index"])
+
+    print(f"Loaded {len(examples)} preference pairs")
+
+    return examples
