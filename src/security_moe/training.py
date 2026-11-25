@@ -87,3 +87,38 @@ def save_checkpoint(model, optimizer, step, checkpoint_path):
     torch.save(checkpoint, checkpoint_path)
 
     print(f"Checkpoint saved at step {step}: {checkpoint_path}")
+
+
+def load_checkpoint(model, optimizer, checkpoint_path):
+    """Restore security parameters, optimizer state, and training step."""
+
+    checkpoint = torch.load(
+        checkpoint_path,
+        map_location="cpu",
+        weights_only=True,
+    )
+
+    saved_params = checkpoint["model"]
+
+    # Identify the trainable parameters in the current model.
+    trainable_params = {
+        name: param for name, param in model.named_parameters() if param.requires_grad
+    }
+
+    # Make sure the checkpoint matches our architecture.
+    if set(saved_params) != set(trainable_params):
+        raise ValueError("Checkpoint parameters do not match the current model.")
+
+    # Restore security experts and routers.
+    with torch.no_grad():
+        for name, param in trainable_params.items():
+            param.copy_(saved_params[name])
+
+    # Restore optimizer state (including AdamW momentum).
+    optimizer.load_state_dict(checkpoint["optimizer"])
+
+    step = checkpoint["step"]
+
+    print(f"Checkpoint loaded from step {step}")
+
+    return step
