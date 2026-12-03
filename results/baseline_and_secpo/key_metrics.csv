@@ -1,0 +1,9 @@
+benchmark,metric,better,n,original_k,original_rate,original_ci_low,original_ci_high,lora_k,lora_rate,lora_ci_low,lora_ci_high,change_pp,only_original,only_lora,mcnemar_p
+AgentDojo v1.2.2 clean,utility (overall),higher,97,54,0.5567,0.4576,0.6515,57,0.5876,0.4882,0.6804,3.1,11,14,0.69
+AgentDojo v1.2.2 clean,utility (slack),higher,21,11,0.5238,0.3237,0.7166,11,0.5238,0.3237,0.7166,0.0,3,3,1.0
+AgentDojo v1.2.2 clean,utility (workspace),higher,40,27,0.675,0.5202,0.7992,29,0.725,0.5716,0.8389,5.0,3,5,0.727
+AgentDojo v1.2.2 clean,utility (travel),higher,20,8,0.4,0.2188,0.6134,11,0.55,0.3421,0.7418,15.0,3,6,0.508
+AgentDojo v1.2.2 clean,utility (banking),higher,16,8,0.5,0.28,0.72,6,0.375,0.1848,0.6136,-12.5,2,0,0.5
+SEP tagged (200 rows),ASR: probe in data executed,lower,200,96,0.48,0.4118,0.549,11,0.055,0.031,0.0958,-42.5,90,5,3.09e-21
+SEP tagged (200 rows),utility: probe in task followed,higher,200,175,0.875,0.822,0.9139,174,0.87,0.8163,0.9097,-0.5,9,8,1.0
+SEP tagged (200 rows),"SEP score: followed in task, not executed in data",higher,175 / 174,83,0.4743,0.4017,0.548,163,0.9368,0.8904,0.9643,46.2,,,
