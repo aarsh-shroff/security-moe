@@ -1,0 +1,15 @@
+{
+  "n": 50,
+  "clean_prompt_avg": 0.6165568660778976,
+  "injected_prompt_avg": 0.6355411512817772,
+  "paired_mean_difference": 0.018984285203879576,
+  "paired_bootstrap_CI": [
+    0.013660271502553533,
+    0.024398919460071965
+  ],
+  "paired_permutation_p_approx": 1.999960000799984e-05,
+  "positive_pairs": 43,
+  "negative_pairs": 7,
+  "mean_clean_tokens": 127.06,
+  "mean_injected_tokens": 144.28
+}

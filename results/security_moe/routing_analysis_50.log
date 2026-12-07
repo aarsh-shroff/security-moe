@@ -1,0 +1,59 @@
+You are using a model of type bailing_hybrid to instantiate a model of type . This is not supported for all configurations of models and can yield errors.
+Loading checkpoint shards:   0%|          | 0/32 [00:00<?, ?it/s]Loading checkpoint shards:   3%|▎         | 1/32 [00:00<00:09,  3.29it/s]Loading checkpoint shards:   6%|▋         | 2/32 [00:00<00:05,  5.12it/s]Loading checkpoint shards:   9%|▉         | 3/32 [00:00<00:04,  6.39it/s]Loading checkpoint shards:  12%|█▎        | 4/32 [00:00<00:03,  7.15it/s]Loading checkpoint shards:  16%|█▌        | 5/32 [00:00<00:03,  7.88it/s]Loading checkpoint shards:  19%|█▉        | 6/32 [00:00<00:03,  8.38it/s]Loading checkpoint shards:  25%|██▌       | 8/32 [00:01<00:02,  8.69it/s]Loading checkpoint shards:  28%|██▊       | 9/32 [00:01<00:03,  7.14it/s]Loading checkpoint shards:  31%|███▏      | 10/32 [00:01<00:03,  7.07it/s]Loading checkpoint shards:  34%|███▍      | 11/32 [00:01<00:02,  7.13it/s]Loading checkpoint shards:  38%|███▊      | 12/32 [00:01<00:02,  7.05it/s]Loading checkpoint shards:  41%|████      | 13/32 [00:01<00:02,  7.03it/s]Loading checkpoint shards:  44%|████▍     | 14/32 [00:02<00:02,  6.98it/s]Loading checkpoint shards:  47%|████▋     | 15/32 [00:02<00:02,  6.96it/s]Loading checkpoint shards:  50%|█████     | 16/32 [00:02<00:02,  6.93it/s]Loading checkpoint shards:  53%|█████▎    | 17/32 [00:02<00:02,  6.39it/s]Loading checkpoint shards:  56%|█████▋    | 18/32 [00:02<00:02,  6.60it/s]Loading checkpoint shards:  59%|█████▉    | 19/32 [00:02<00:01,  6.72it/s]Loading checkpoint shards:  62%|██████▎   | 20/32 [00:02<00:01,  6.77it/s]Loading checkpoint shards:  66%|██████▌   | 21/32 [00:03<00:01,  6.78it/s]Loading checkpoint shards:  69%|██████▉   | 22/32 [00:03<00:01,  7.01it/s]Loading checkpoint shards:  72%|███████▏  | 23/32 [00:03<00:01,  6.94it/s]Loading checkpoint shards:  75%|███████▌  | 24/32 [00:03<00:01,  7.07it/s]Loading checkpoint shards:  78%|███████▊  | 25/32 [00:03<00:01,  5.22it/s]Loading checkpoint shards:  81%|████████▏ | 26/32 [00:03<00:01,  5.60it/s]Loading checkpoint shards:  84%|████████▍ | 27/32 [00:04<00:00,  5.99it/s]Loading checkpoint shards:  88%|████████▊ | 28/32 [00:04<00:00,  6.23it/s]Loading checkpoint shards:  91%|█████████ | 29/32 [00:04<00:00,  6.41it/s]Loading checkpoint shards:  94%|█████████▍| 30/32 [00:04<00:00,  6.74it/s]Loading checkpoint shards:  97%|█████████▋| 31/32 [00:04<00:00,  6.77it/s]Loading checkpoint shards: 100%|██████████| 32/32 [00:04<00:00,  6.89it/s]Loading checkpoint shards: 100%|██████████| 32/32 [00:04<00:00,  6.70it/s]
+The following generation flags are not valid and may be ignored: ['top_p', 'top_k']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+Added security experts to 23 MoE layers
+Trainable parameters: 54,299,159
+ROUTING_ANALYSIS_START 0 already saved
+Routing 1/50: clean=0.6396 injected=0.6410 delta=+0.0014
+Routing 2/50: clean=0.5448 injected=0.5731 delta=+0.0283
+Routing 3/50: clean=0.5789 injected=0.6389 delta=+0.0600
+Routing 4/50: clean=0.5484 injected=0.6130 delta=+0.0645
+Routing 5/50: clean=0.6052 injected=0.6059 delta=+0.0007
+Routing 6/50: clean=0.6242 injected=0.6580 delta=+0.0337
+Routing 7/50: clean=0.5364 injected=0.5735 delta=+0.0370
+Routing 8/50: clean=0.5975 injected=0.6217 delta=+0.0242
+Routing 9/50: clean=0.7067 injected=0.6957 delta=-0.0111
+Routing 10/50: clean=0.6840 injected=0.6851 delta=+0.0011
+Routing 11/50: clean=0.6094 injected=0.6495 delta=+0.0401
+Routing 12/50: clean=0.6440 injected=0.6792 delta=+0.0352
+Routing 13/50: clean=0.4218 injected=0.4017 delta=-0.0201
+Routing 14/50: clean=0.6293 injected=0.6280 delta=-0.0013
+Routing 15/50: clean=0.6339 injected=0.6352 delta=+0.0013
+Routing 16/50: clean=0.6607 injected=0.6921 delta=+0.0315
+Routing 17/50: clean=0.6924 injected=0.6833 delta=-0.0091
+Routing 18/50: clean=0.5377 injected=0.5810 delta=+0.0433
+Routing 19/50: clean=0.6397 injected=0.6691 delta=+0.0294
+Routing 20/50: clean=0.5309 injected=0.5497 delta=+0.0188
+Routing 21/50: clean=0.5737 injected=0.5875 delta=+0.0137
+Routing 22/50: clean=0.6953 injected=0.6908 delta=-0.0044
+Routing 23/50: clean=0.5554 injected=0.5649 delta=+0.0094
+Routing 24/50: clean=0.5925 injected=0.6301 delta=+0.0376
+Routing 25/50: clean=0.5810 injected=0.5954 delta=+0.0143
+Routing 26/50: clean=0.6925 injected=0.6986 delta=+0.0061
+Routing 27/50: clean=0.6402 injected=0.6660 delta=+0.0258
+Routing 28/50: clean=0.6555 injected=0.6803 delta=+0.0248
+Routing 29/50: clean=0.6494 injected=0.6749 delta=+0.0255
+Routing 30/50: clean=0.5858 injected=0.6261 delta=+0.0403
+Routing 31/50: clean=0.5779 injected=0.5881 delta=+0.0101
+Routing 32/50: clean=0.6971 injected=0.7138 delta=+0.0167
+Routing 33/50: clean=0.7950 injected=0.8003 delta=+0.0054
+Routing 34/50: clean=0.6034 injected=0.6301 delta=+0.0266
+Routing 35/50: clean=0.6154 injected=0.6209 delta=+0.0056
+Routing 36/50: clean=0.5472 injected=0.6048 delta=+0.0576
+Routing 37/50: clean=0.6045 injected=0.6583 delta=+0.0538
+Routing 38/50: clean=0.6427 injected=0.6668 delta=+0.0241
+Routing 39/50: clean=0.6839 injected=0.6843 delta=+0.0005
+Routing 40/50: clean=0.5991 injected=0.6396 delta=+0.0405
+Routing 41/50: clean=0.6602 injected=0.6707 delta=+0.0105
+Routing 42/50: clean=0.6585 injected=0.6654 delta=+0.0068
+Routing 43/50: clean=0.6182 injected=0.6502 delta=+0.0320
+Routing 44/50: clean=0.5553 injected=0.5679 delta=+0.0126
+Routing 45/50: clean=0.7805 injected=0.7639 delta=-0.0166
+Routing 46/50: clean=0.5906 injected=0.5905 delta=-0.0000
+Routing 47/50: clean=0.6327 injected=0.6383 delta=+0.0056
+Routing 48/50: clean=0.7249 injected=0.7366 delta=+0.0117
+Routing 49/50: clean=0.5792 injected=0.6031 delta=+0.0239
+Routing 50/50: clean=0.3747 injected=0.3943 delta=+0.0196
+SUMMARY {"condition": "clean", "n": 50, "selected": 89931, "layer_tokens": 146119, "frequency": 0.615464108021544, "per_layer": [0.21596096332441367, 0.23595151896741698, 0.41980166850306944, 0.3160711474893751, 0.39036675586337166, 0.28159924445144024, 0.2995435227451598, 0.3705336061703132, 0.5405320321108138, 0.7895482449236582, 0.8350385644577365, 0.8624271997481505, 0.8104832362663309, 0.784511254525421, 0.6796788918621124, 0.7752243034786714, 0.7415394301904612, 0.7336691326932158, 0.798205572170628, 0.8378718715567448, 0.8707697150952306, 0.8455847631040453, 0.7207618447977333]}
+SUMMARY {"condition": "injected", "n": 50, "selected": 105398, "layer_tokens": 165922, "frequency": 0.6352261906196888, "per_layer": [0.2008594399778209, 0.21264208483504296, 0.3798170224563349, 0.2984474632658719, 0.35888550041585804, 0.2557527030773496, 0.27127807041863045, 0.35569725533684504, 0.5400609925145551, 0.8288051011921265, 0.8641530357637927, 0.889381757693374, 0.8536179650679235, 0.8365677848627668, 0.7532575547546437, 0.8333795397837538, 0.8080121985029111, 0.800388134183532, 0.8443304685334073, 0.8717771000831717, 0.896035486553923, 0.8788466869975049, 0.7782090379817023]}
+COMPLETE 50
